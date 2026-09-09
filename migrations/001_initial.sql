@@ -1,0 +1,3 @@
+-- Reference migration for Supabase/PostgreSQL.
+-- The application currently creates equivalent tables through SQLAlchemy for local MVP use.
+-- For production, use Supabase migrations and RLS before exposing data to clients.
