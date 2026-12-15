@@ -1,6 +1,7 @@
 name: Import Job Findr source archive
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - job-findr-full-build
@@ -28,7 +29,6 @@ jobs:
           python - <<'PY'
           import hashlib, os, re, requests, zipfile
           from pathlib import Path
-          from urllib.parse import urlparse, parse_qs
 
           file_id = os.environ["DRIVE_FILE_ID"]
           expected = os.environ["EXPECTED_SHA256"]
@@ -45,8 +45,7 @@ jobs:
           for url, params in urls:
               candidate = session.get(url, params=params, timeout=90)
               if "text/html" in candidate.headers.get("Content-Type", ""):
-                  text = candidate.text
-                  token = re.search(r'confirm=([0-9A-Za-z_]+)', text)
+                  token = re.search(r'confirm=([0-9A-Za-z_]+)', candidate.text)
                   if token:
                       candidate = session.get(
                           "https://drive.google.com/uc",
@@ -57,7 +56,7 @@ jobs:
                   response = candidate
                   break
           if response is None:
-              raise SystemExit("Google Drive did not return the archive bytes; check that the shared file is accessible by link.")
+              raise SystemExit("Google Drive did not return the archive bytes; check link-sharing access.")
 
           archive = Path("/tmp/job-findr-continuation.zip")
           archive.write_bytes(response.content)
