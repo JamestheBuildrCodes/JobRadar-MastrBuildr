@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.env
+var/
+*.log
+.pytest_cache/
+
+# Runtime state / accidental Redis snapshots
+dump.rdb
+*.rdb

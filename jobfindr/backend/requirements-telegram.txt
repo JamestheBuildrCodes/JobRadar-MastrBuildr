@@ -1,0 +1,2 @@
+-r requirements.txt
+telethon>=1.36  # only needed for Telegram channel ingestion
