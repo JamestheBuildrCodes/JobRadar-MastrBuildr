@@ -3,6 +3,8 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message) }
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
 let access: string | null = null
 let refreshing: Promise<boolean> | null = null
 let onExpired: () => void = () => {}
@@ -13,7 +15,7 @@ export const setOnExpired = (fn: () => void) => { onExpired = fn }
 
 export function refreshSession(): Promise<boolean> {
   if (!refreshing) {
-    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    refreshing = fetch(`${API_BASE_URL}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       .then(async (r) => {
         if (!r.ok) { access = null; return false }
         access = (await r.json()).access_token
@@ -33,7 +35,7 @@ function send(path: string, o: Opts) {
   let body: BodyInit | undefined
   if (o.form) body = o.form
   else if (o.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(o.body) }
-  return fetch('/api' + path, { method: o.method || 'GET', headers, body, credentials: 'include' })
+  return fetch(`${API_BASE_URL}/api${path}`, { method: o.method || 'GET', headers, body, credentials: 'include' })
 }
 
 export async function api<T = any>(path: string, o: Opts = {}): Promise<T> {
