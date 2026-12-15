@@ -37,7 +37,7 @@ def user_out(u) -> dict:
     return {"id": str(u.id), "email": u.email, "full_name": u.full_name, "email_verified": u.email_verified_at is not None}
 
 def _set_cookie(resp: Response, refresh: str):
-    resp.set_cookie(COOKIE, refresh, httponly=True, secure=settings.cookie_secure, samesite="strict",
+    resp.set_cookie(COOKIE, refresh, httponly=True, secure=settings.cookie_secure, samesite="none" if settings.cookie_secure else "strict",
                     max_age=settings.refresh_token_days * 86400, path="/api/auth")
 
 def _tokens(resp: Response, user, access: str, refresh: str) -> dict:
