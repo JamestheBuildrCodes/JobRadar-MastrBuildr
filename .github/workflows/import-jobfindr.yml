@@ -1,0 +1,91 @@
+name: Import Job Findr source archive
+
+on:
+  push:
+    branches:
+      - job-findr-full-build
+    paths:
+      - .github/workflows/import-jobfindr.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out target branch
+        uses: actions/checkout@v4
+        with:
+          ref: job-findr-full-build
+          fetch-depth: 0
+
+      - name: Download and verify shared source archive
+        env:
+          DRIVE_FILE_ID: "1gXSt-iOStZvRnc2Fv-K4ohm_UU6W_NzZ"
+          EXPECTED_SHA256: "c62bb03c6afaba4c81a131ea837a8da010618f66032cecc860e3cea9a6f56847"
+        run: |
+          python - <<'PY'
+          import hashlib, os, re, requests, zipfile
+          from pathlib import Path
+          from urllib.parse import urlparse, parse_qs
+
+          file_id = os.environ["DRIVE_FILE_ID"]
+          expected = os.environ["EXPECTED_SHA256"]
+          session = requests.Session()
+          session.headers["User-Agent"] = "Mozilla/5.0 JobFindrSourceImporter/1.0"
+
+          urls = [
+              ("https://drive.usercontent.google.com/download",
+               {"id": file_id, "export": "download", "confirm": "t"}),
+              ("https://drive.google.com/uc",
+               {"id": file_id, "export": "download"}),
+          ]
+          response = None
+          for url, params in urls:
+              candidate = session.get(url, params=params, timeout=90)
+              if "text/html" in candidate.headers.get("Content-Type", ""):
+                  text = candidate.text
+                  token = re.search(r'confirm=([0-9A-Za-z_]+)', text)
+                  if token:
+                      candidate = session.get(
+                          "https://drive.google.com/uc",
+                          params={"id": file_id, "export": "download", "confirm": token.group(1)},
+                          timeout=90,
+                      )
+              if candidate.ok and "text/html" not in candidate.headers.get("Content-Type", ""):
+                  response = candidate
+                  break
+          if response is None:
+              raise SystemExit("Google Drive did not return the archive bytes; check that the shared file is accessible by link.")
+
+          archive = Path("/tmp/job-findr-continuation.zip")
+          archive.write_bytes(response.content)
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          if digest != expected:
+              raise SystemExit(f"Archive SHA-256 mismatch: got {digest}; refusing to import.")
+
+          destination = Path(".").resolve()
+          with zipfile.ZipFile(archive) as zf:
+              names = zf.namelist()
+              if not names or not any(n.startswith("jobfindr/") for n in names):
+                  raise SystemExit("Unexpected archive layout: expected a jobfindr/ root directory.")
+              for name in names:
+                  target = (destination / name).resolve()
+                  if target != destination and destination not in target.parents:
+                      raise SystemExit(f"Unsafe archive path: {name}")
+              zf.extractall(destination)
+          print(f"Verified and extracted {len(names)} archive entries.")
+          PY
+
+      - name: Commit imported project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jobfindr
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "Import audited Job Findr source package"
+            git push origin job-findr-full-build
+          fi
